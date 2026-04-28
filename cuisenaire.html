@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cuisenaire Digital</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {}
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; font-family: sans-serif; }
+    .animate-in { animation: animateIn 0.3s ease forwards; }
+    .fade-in { opacity: 0; animation: fadeIn 0.3s ease forwards; }
+    .zoom-in { animation: zoomIn 0.3s ease forwards; }
+    .slide-in-from-bottom-4 { animation: slideInFromBottom 0.3s ease forwards; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes zoomIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+    @keyframes slideInFromBottom { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    // --- Ícones inline (substitutos do lucide-react) ---
+    const Icon = ({ d, size = 18, className = '', style = {} }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+        className={className} style={style}>
+        {Array.isArray(d) ? d.map((path, i) => <path key={i} d={path} />) : <path d={d} />}
+      </svg>
+    );
+
+    const EyeIcon = ({ size = 18 }) => <Icon size={size} d={["M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z","M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"]} />;
+    const EyeOffIcon = ({ size = 18 }) => <Icon size={size} d={["M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94","M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19","M1 1l22 22","M14.12 14.12a3 3 0 1 1-4.24-4.24"]} />;
+    const RotateCcwIcon = ({ size = 18 }) => <Icon size={size} d={["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8","M3 3v5h5"]} />;
+    const HashIcon = ({ size = 18 }) => <Icon size={size} d={["M4 9h16","M4 15h16","M10 3L8 21","M16 3l-2 18"]} />;
+    const PackageIcon = ({ size = 18 }) => <Icon size={size} d={["M16.5 9.4l-9-5.19","M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z","M3.27 6.96L12 12.01l8.73-5.05","M12 22.08V12"]} />;
+    const ZoomInIcon = ({ size = 18 }) => <Icon size={size} d={["M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16z","M21 21l-4.35-4.35","M11 8v6","M8 11h6"]} />;
+    const ZoomOutIcon = ({ size = 18 }) => <Icon size={size} d={["M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16z","M21 21l-4.35-4.35","M8 11h6"]} />;
+    const MaximizeIcon = ({ size = 18 }) => <Icon size={size} d={["M8 3H5a2 2 0 0 0-2 2v3","M21 8V5a2 2 0 0 0-2-2h-3","M3 16v3a2 2 0 0 0 2 2h3","M16 21h3a2 2 0 0 0 2-2v-3"]} />;
+    const UsersIcon = ({ size = 18 }) => <Icon size={size} d={["M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2","M23 21v-2a4 4 0 0 0-3-3.87","M16 3.13a4 4 0 0 1 0 7.75","M9 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"]} />;
+    const LogOutIcon = ({ size = 18 }) => <Icon size={size} d={["M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4","M16 17l5-5-5-5","M21 12H9"]} />;
+    const UserIcon = ({ size = 18 }) => <Icon size={size} d={["M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2","M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"]} />;
+    const PenIcon = ({ size = 18 }) => <Icon size={size} d={["M12 20h9","M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"]} />;
+    const EraserIcon = ({ size = 18 }) => <Icon size={size} d={["M20 20H7L3 16l10-10 7 7z","M6.0001 10.0001L14 18"]} />;
+
+    // --- FIREBASE CONFIG (mock para uso local sem cloud) ---
+    const db = null;
+    const auth = null;
+    const appId = 'cuisenaire-local';
+
+    // --- CONSTANTES E CONFIGURAÇÕES ---
+    const UNIT = 40;
+    const GRID_COLS = 80;
+    const GRID_ROWS = 50;
+
+    const RODS = [
+      { v: 1,  c: 'bg-amber-200 text-amber-900',  name: 'Madeira' },
+      { v: 2,  c: 'bg-red-500 text-white',         name: 'Vermelho' },
+      { v: 3,  c: 'bg-green-400 text-black',       name: 'Verde Claro' },
+      { v: 4,  c: 'bg-purple-500 text-white',      name: 'Lilás' },
+      { v: 5,  c: 'bg-yellow-400 text-black',      name: 'Amarelo' },
+      { v: 6,  c: 'bg-green-700 text-white',       name: 'Verde Escuro' },
+      { v: 7,  c: 'bg-gray-800 text-white',        name: 'Preto' },
+      { v: 8,  c: 'bg-amber-800 text-white',       name: 'Marrom' },
+      { v: 9,  c: 'bg-blue-600 text-white',        name: 'Azul' },
+      { v: 10, c: 'bg-orange-500 text-white',      name: 'Laranja' },
+    ];
+
+    const DRAW_COLORS = [
+      { hex: '#334155', name: 'Neutro' },
+      { hex: '#cda256', name: 'Madeira' },
+      { hex: '#ef4444', name: 'Vermelho' },
+      { hex: '#4ade80', name: 'Verde Claro' },
+      { hex: '#a855f7', name: 'Lilás' },
+      { hex: '#eab308', name: 'Amarelo' },
+      { hex: '#15803d', name: 'Verde Escuro' },
+      { hex: '#1f2937', name: 'Preto' },
+      { hex: '#92400e', name: 'Marrom' },
+      { hex: '#2563eb', name: 'Azul' },
+      { hex: '#f97316', name: 'Laranja' },
+    ];
+
+    // --- LOCAL STORAGE para persistência sem Firebase ---
+    const saveLocal = (key, data) => {
+      try { localStorage.setItem(key, JSON.stringify(data)); } catch(e) {}
+    };
+    const loadLocal = (key) => {
+      try { const d = localStorage.getItem(key); return d ? JSON.parse(d) : null; } catch(e) { return null; }
+    };
+
+    function CuisenaireApp() {
+      const [appMode, setAppMode] = useState('login');
+      const [nameInput, setNameInput] = useState('');
+      const [studentName, setStudentName] = useState('');
+      const [showTeacherPassword, setShowTeacherPassword] = useState(false);
+      const [teacherPasswordInput, setTeacherPasswordInput] = useState('');
+      const [loginError, setLoginError] = useState('');
+
+      const [studentsData, setStudentsData] = useState([]);
+      const [selectedStudentId, setSelectedStudentId] = useState(null);
+
+      const [blocks, setBlocks] = useState([]);
+      const [paths, setPaths] = useState([]);
+
+      const [selectedIds, setSelectedIds] = useState([]);
+      const [selectionBox, setSelectionBox] = useState(null);
+      const [isSelecting, setIsSelecting] = useState(false);
+
+      const [showXRay, setShowXRay] = useState(false);
+      const [showNumbers, setShowNumbers] = useState(false);
+      const [isDrawingMode, setIsDrawingMode] = useState(false);
+      const [drawTool, setDrawTool] = useState('pen');
+      const [activeColor, setActiveColor] = useState(DRAW_COLORS[0].hex);
+      const [isErasing, setIsErasing] = useState(false);
+
+      const [zoom, setZoom] = useState(1);
+      const [activeDrag, setActiveDrag] = useState(null);
+      const [currentPath, setCurrentPath] = useState(null);
+      const [isOverBox, setIsOverBox] = useState(false);
+
+      const gridRef = useRef(null);
+      const mainRef = useRef(null);
+      const footerRef = useRef(null);
+
+      // Salvar/carregar do localStorage
+      useEffect(() => {
+        if (appMode === 'student' && studentName) {
+          saveLocal(`cuisenaire_${studentName}_blocks`, blocks);
+          saveLocal(`cuisenaire_${studentName}_paths`, paths);
+
+          // Atualiza lista de estudantes para modo professor
+          const allStudents = loadLocal('cuisenaire_all_students') || [];
+          const idx = allStudents.findIndex(s => s.name === studentName);
+          const entry = { id: studentName, name: studentName, blocks, paths, updatedAt: Date.now() };
+          if (idx >= 0) allStudents[idx] = entry;
+          else allStudents.push(entry);
+          saveLocal('cuisenaire_all_students', allStudents);
+        }
+      }, [blocks, paths, appMode, studentName]);
+
+      useEffect(() => {
+        if (appMode === 'teacher') {
+          const load = () => {
+            const all = loadLocal('cuisenaire_all_students') || [];
+            all.sort((a, b) => b.updatedAt - a.updatedAt);
+            setStudentsData(all);
+          };
+          load();
+          const interval = setInterval(load, 3000);
+          return () => clearInterval(interval);
+        }
+      }, [appMode]);
+
+      const handleLogin = (mode) => {
+        if (mode === 'student' && !nameInput.trim()) return;
+        setAppMode(mode);
+        if (mode === 'student') {
+          const name = nameInput.trim();
+          setStudentName(name);
+          const savedBlocks = loadLocal(`cuisenaire_${name}_blocks`);
+          const savedPaths = loadLocal(`cuisenaire_${name}_paths`);
+          if (savedBlocks) setBlocks(savedBlocks);
+          if (savedPaths) setPaths(savedPaths);
+        }
+      };
+
+      const handleLogout = () => {
+        setAppMode('login'); setStudentName(''); setSelectedStudentId(null);
+        setBlocks([]); setPaths([]); setIsDrawingMode(false); setDrawTool('pen');
+        setZoom(1); setShowTeacherPassword(false); setTeacherPasswordInput(''); setLoginError('');
+        setSelectedIds([]);
+      };
+
+      const handleTeacherSubmit = () => {
+        if (teacherPasswordInput === '123789') { setLoginError(''); handleLogin('teacher'); }
+        else { setLoginError('Palavra-passe incorreta!'); }
+      };
+
+      const activeBlocks = appMode === 'teacher'
+        ? (studentsData.find(s => s.id === selectedStudentId)?.blocks || [])
+        : blocks;
+      const activePaths = appMode === 'teacher'
+        ? (studentsData.find(s => s.id === selectedStudentId)?.paths || [])
+        : paths;
+
+      // --- ZOOM ---
+      useEffect(() => {
+        const mainEl = mainRef.current;
+        if (!mainEl) return;
+        const handleWheel = (e) => {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            setZoom(prevZoom => {
+              const zoomChange = e.deltaY > 0 ? -0.1 : 0.1;
+              const newZoom = Math.max(0.3, Math.min(prevZoom + zoomChange, 2));
+              const rect = mainEl.getBoundingClientRect();
+              const mouseX = e.clientX - rect.left; const mouseY = e.clientY - rect.top;
+              const logicalX = (mainEl.scrollLeft + mouseX) / prevZoom;
+              const logicalY = (mainEl.scrollTop + mouseY) / prevZoom;
+              requestAnimationFrame(() => {
+                mainEl.scrollLeft = logicalX * newZoom - mouseX;
+                mainEl.scrollTop = logicalY * newZoom - mouseY;
+              });
+              return newZoom;
+            });
+          }
+        };
+        mainEl.addEventListener('wheel', handleWheel, { passive: false });
+        return () => mainEl.removeEventListener('wheel', handleWheel);
+      }, []);
+
+      const changeZoomCenter = (delta) => {
+        setZoom(prevZoom => {
+          const newZoom = Math.max(0.3, Math.min(prevZoom + delta, 2));
+          const mainEl = mainRef.current;
+          if (mainEl) {
+            const rect = mainEl.getBoundingClientRect();
+            const centerX = rect.width / 2; const centerY = rect.height / 2;
+            const logicalX = (mainEl.scrollLeft + centerX) / prevZoom;
+            const logicalY = (mainEl.scrollTop + centerY) / prevZoom;
+            requestAnimationFrame(() => {
+              mainEl.scrollLeft = logicalX * newZoom - centerX;
+              mainEl.scrollTop = logicalY * newZoom - centerY;
+            });
+          }
+          return newZoom;
+        });
+      };
+
+      const zoomToFit = () => {
+        if (activeBlocks.length === 0 && activePaths.length === 0) return;
+        const mainEl = mainRef.current; if (!mainEl) return;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        activeBlocks.forEach(b => {
+          const bWidth = b.isVertical ? 1 : b.v; const bHeight = b.isVertical ? b.v : 1;
+          if (b.col * UNIT < minX) minX = b.col * UNIT;
+          if (b.row * UNIT < minY) minY = b.row * UNIT;
+          if ((b.col + bWidth) * UNIT > maxX) maxX = (b.col + bWidth) * UNIT;
+          if ((b.row + bHeight) * UNIT > maxY) maxY = (b.row + bHeight) * UNIT;
+        });
+        activePaths.forEach(p => p.points.forEach(pt => {
+          if (pt.x < minX) minX = pt.x; if (pt.y < minY) minY = pt.y;
+          if (pt.x > maxX) maxX = pt.x; if (pt.y > maxY) maxY = pt.y;
+        }));
+        const contentWidth = maxX - minX; const contentHeight = maxY - minY;
+        const viewportWidth = mainEl.clientWidth; const viewportHeight = mainEl.clientHeight;
+        const padding = 100;
+        const scaleX = (viewportWidth - padding) / contentWidth;
+        const scaleY = (viewportHeight - padding) / contentHeight;
+        let newZoom = Math.max(0.3, Math.min(Math.min(scaleX, scaleY), 2));
+        setZoom(newZoom);
+        const centerX = (minX + maxX) / 2; const centerY = (minY + maxY) / 2;
+        setTimeout(() => {
+          if (mainRef.current) {
+            mainRef.current.scrollLeft = (centerX * newZoom + 32) - viewportWidth / 2;
+            mainRef.current.scrollTop = (centerY * newZoom + 32) - viewportHeight / 2;
+          }
+        }, 50);
+      };
+
+      // --- SELEÇÃO MÚLTIPLA ---
+      useEffect(() => {
+        const handleSelectMove = (e) => {
+          if (!isSelecting || !gridRef.current) return;
+          const rect = gridRef.current.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / zoom;
+          const y = (e.clientY - rect.top) / zoom;
+          setSelectionBox(prev => ({ ...prev, currentX: x, currentY: y }));
+        };
+
+        const handleSelectUp = () => {
+          if (!isSelecting) return;
+          setIsSelecting(false);
+          if (selectionBox) {
+            const left = Math.min(selectionBox.startX, selectionBox.currentX);
+            const right = Math.max(selectionBox.startX, selectionBox.currentX);
+            const top = Math.min(selectionBox.startY, selectionBox.currentY);
+            const bottom = Math.max(selectionBox.startY, selectionBox.currentY);
+            if (right - left > 5 || bottom - top > 5) {
+              const newSelected = blocks.filter(b => {
+                const bLeft = b.col * UNIT, bTop = b.row * UNIT;
+                const bRight = bLeft + (b.isVertical ? UNIT : b.v * UNIT);
+                const bBottom = bTop + (b.isVertical ? b.v * UNIT : UNIT);
+                return !(bRight < left || bLeft > right || bBottom < top || bTop > bottom);
+              }).map(b => b.id);
+              setSelectedIds(newSelected);
+            } else {
+              setSelectedIds([]);
+            }
+          }
+          setSelectionBox(null);
+        };
+
+        if (isSelecting) {
+          window.addEventListener('pointermove', handleSelectMove);
+          window.addEventListener('pointerup', handleSelectUp);
+        }
+        return () => {
+          window.removeEventListener('pointermove', handleSelectMove);
+          window.removeEventListener('pointerup', handleSelectUp);
+        };
+      }, [isSelecting, selectionBox, blocks, zoom]);
+
+      const handleGridPointerDown = (e) => {
+        if (appMode === 'teacher') return;
+        if (isDrawingMode) {
+          handleDrawStart(e);
+        } else {
+          e.preventDefault();
+          if (!gridRef.current) return;
+          const rect = gridRef.current.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / zoom;
+          const y = (e.clientY - rect.top) / zoom;
+          setSelectionBox({ startX: x, startY: y, currentX: x, currentY: y });
+          setIsSelecting(true);
+        }
+      };
+
+      // --- DRAG & DROP MÚLTIPLO ---
+      const handlePointerDown = (e, rod, existingBlock = null) => {
+        if (appMode === 'teacher' || isDrawingMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!gridRef.current) return;
+        const gridRect = gridRef.current.getBoundingClientRect();
+        const startX = e.clientX, startY = e.clientY;
+
+        if (existingBlock) {
+          const isGroupDrag = selectedIds.includes(existingBlock.id);
+          const blocksToDrag = isGroupDrag ? blocks.filter(b => selectedIds.includes(b.id)) : [existingBlock];
+          if (!isGroupDrag) setSelectedIds([]);
+          setBlocks(prev => prev.filter(b => !blocksToDrag.find(d => d.id === b.id)));
+          const items = blocksToDrag.map(b => ({
+            id: b.id, v: b.v, c: b.c,
+            isVertical: b.isVertical, originalIsVertical: b.isVertical,
+            initialCol: b.col, initialRow: b.row,
+            initialExactX: b.col * UNIT, initialExactY: b.row * UNIT,
+            currentX: b.col * UNIT, currentY: b.row * UNIT
+          }));
+          setActiveDrag({ type: 'existing', pointerStartX: startX, pointerStartY: startY, moved: false, items });
+        } else {
+          setSelectedIds([]);
+          const blockWidth = rod.v * UNIT, blockHeight = UNIT;
+          const exactX = (e.clientX - gridRect.left) / zoom - (blockWidth / 2);
+          const exactY = (e.clientY - gridRect.top) / zoom - (blockHeight / 2);
+          setActiveDrag({
+            type: 'new', pointerStartX: startX, pointerStartY: startY, moved: false,
+            items: [{
+              id: `block_${Date.now()}_${Math.random()}`,
+              v: rod.v, c: rod.c,
+              isVertical: false, originalIsVertical: false,
+              initialCol: Math.round(exactX / UNIT), initialRow: Math.round(exactY / UNIT),
+              initialExactX: exactX, initialExactY: exactY,
+              currentX: exactX, currentY: exactY
+            }]
+          });
+        }
+      };
+
+      useEffect(() => {
+        const handlePointerMove = (e) => {
+          if (!activeDrag || appMode === 'teacher' || isDrawingMode) return;
+          const deltaX = (e.clientX - activeDrag.pointerStartX) / zoom;
+          const deltaY = (e.clientY - activeDrag.pointerStartY) / zoom;
+          const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+          setActiveDrag(prev => ({
+            ...prev,
+            moved: prev.moved || distance > 5,
+            items: prev.items.map(item => ({
+              ...item,
+              currentX: item.initialExactX + deltaX,
+              currentY: item.initialExactY + deltaY
+            }))
+          }));
+          if (footerRef.current) {
+            const footerTop = footerRef.current.getBoundingClientRect().top;
+            if (e.clientY > footerTop - 20) setIsOverBox(true);
+            else setIsOverBox(false);
+          }
+        };
+
+        const handlePointerUp = (e) => {
+          if (!activeDrag || appMode === 'teacher' || isDrawingMode) return;
+          if (isOverBox) {
+            setSelectedIds(prev => prev.filter(id => !activeDrag.items.find(i => i.id === id)));
+          } else {
+            if (gridRef.current) {
+              let hasCollisionOrOOB = false;
+              let finalItems = activeDrag.items.map(item => {
+                let finalVertical = item.isVertical;
+                let col = item.initialCol, row = item.initialRow;
+                if (!activeDrag.moved && activeDrag.type === 'existing') {
+                  finalVertical = !finalVertical;
+                } else if (activeDrag.moved || activeDrag.type === 'new') {
+                  col = Math.round(item.currentX / UNIT);
+                  row = Math.round(item.currentY / UNIT);
+                }
+                const unitsWidth = finalVertical ? 1 : item.v;
+                const unitsHeight = finalVertical ? item.v : 1;
+                if (col < 0 || col > GRID_COLS - unitsWidth || row < 0 || row > GRID_ROWS - unitsHeight) {
+                  hasCollisionOrOOB = true;
+                }
+                return { ...item, col, row, isVertical: finalVertical, unitsWidth, unitsHeight };
+              });
+
+              const checkCollision = (tCol, tRow, tWidth, tHeight, ignoreIds) => {
+                if (tCol < 0 || tCol > GRID_COLS - tWidth || tRow < 0 || tRow > GRID_ROWS - tHeight) return true;
+                return blocks.some(b => {
+                  if (ignoreIds.includes(b.id)) return false;
+                  const bW = b.isVertical ? 1 : b.v, bH = b.isVertical ? b.v : 1;
+                  return (tCol < b.col + bW && tCol + tWidth > b.col && tRow < b.row + bH && tRow + tHeight > b.row);
+                });
+              };
+
+              if (!hasCollisionOrOOB) {
+                for (let i = 0; i < finalItems.length; i++) {
+                  if (checkCollision(finalItems[i].col, finalItems[i].row, finalItems[i].unitsWidth, finalItems[i].unitsHeight, [])) {
+                    hasCollisionOrOOB = true; break;
+                  }
+                }
+                if (!hasCollisionOrOOB && finalItems.length > 1 && !activeDrag.moved) {
+                  for (let i = 0; i < finalItems.length; i++) {
+                    for (let j = i + 1; j < finalItems.length; j++) {
+                      const a = finalItems[i], b = finalItems[j];
+                      if (a.col < b.col + b.unitsWidth && a.col + a.unitsWidth > b.col &&
+                          a.row < b.row + b.unitsHeight && a.row + a.unitsHeight > b.row) {
+                        hasCollisionOrOOB = true; break;
+                      }
+                    }
+                  }
+                }
+              }
+
+              if (hasCollisionOrOOB && finalItems.length === 1 && (activeDrag.moved || activeDrag.type === 'new')) {
+                let minDistance = Infinity, foundSpot = false;
+                const MAX_RADIUS = 15;
+                let col = finalItems[0].col, row = finalItems[0].row;
+                const uW = finalItems[0].unitsWidth, uH = finalItems[0].unitsHeight;
+                for (let r = 1; r <= MAX_RADIUS; r++) {
+                  for (let dx = -r; dx <= r; dx++) {
+                    for (let dy = -r; dy <= r; dy++) {
+                      if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+                      const tCol = col + dx, tRow = row + dy;
+                      if (!checkCollision(tCol, tRow, uW, uH, [])) {
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist < minDistance) {
+                          minDistance = dist; finalItems[0].col = tCol; finalItems[0].row = tRow; foundSpot = true;
+                        }
+                      }
+                    }
+                  }
+                  if (foundSpot && minDistance < r + 1) break;
+                }
+                if (foundSpot) hasCollisionOrOOB = false;
+              }
+
+              if (hasCollisionOrOOB) {
+                if (activeDrag.type === 'existing') {
+                  setBlocks(prev => [...prev, ...activeDrag.items.map(item => ({
+                    id: item.id, v: item.v, c: item.c, isVertical: item.originalIsVertical, col: item.initialCol, row: item.initialRow
+                  }))]);
+                }
+              } else {
+                setBlocks(prev => [...prev, ...finalItems.map(item => ({
+                  id: item.id, v: item.v, c: item.c, isVertical: item.isVertical, col: item.col, row: item.row
+                }))]);
+              }
+            }
+          }
+          setActiveDrag(null); setIsOverBox(false);
+        };
+
+        if (activeDrag) {
+          window.addEventListener('pointermove', handlePointerMove);
+          window.addEventListener('pointerup', handlePointerUp);
+        }
+        return () => {
+          window.removeEventListener('pointermove', handlePointerMove);
+          window.removeEventListener('pointerup', handlePointerUp);
+        };
+      }, [activeDrag, isOverBox, zoom, blocks, appMode, isDrawingMode]);
+
+      // --- DESENHO ---
+      const erasePathsAt = (x, y) => {
+        const ERASER_RADIUS = 15;
+        setPaths(prev => prev.filter(p => !p.points.some(pt => Math.hypot(pt.x - x, pt.y - y) < ERASER_RADIUS)));
+      };
+
+      const handleDrawStart = (e) => {
+        if (!isDrawingMode || appMode === 'teacher') return;
+        e.preventDefault();
+        if (!gridRef.current) return;
+        const rect = gridRef.current.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / zoom;
+        const y = (e.clientY - rect.top) / zoom;
+        if (drawTool === 'eraser') {
+          setIsErasing(true); erasePathsAt(x, y);
+        } else {
+          setCurrentPath({ points: [{ x, y }], color: activeColor });
+        }
+      };
+
+      useEffect(() => {
+        const handleDrawMove = (e) => {
+          if (!gridRef.current) return;
+          const rect = gridRef.current.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / zoom;
+          const y = (e.clientY - rect.top) / zoom;
+          if (drawTool === 'eraser' && isErasing) {
+            erasePathsAt(x, y);
+          } else if (currentPath) {
+            setCurrentPath(prev => ({ ...prev, points: [...prev.points, { x, y }] }));
+          }
+        };
+        const handleDrawEnd = () => {
+          if (drawTool === 'eraser') { setIsErasing(false); }
+          else if (currentPath) {
+            if (currentPath.points.length > 1) {
+              setPaths(prev => [...prev, { id: Date.now(), points: currentPath.points, color: currentPath.color }]);
+            }
+            setCurrentPath(null);
+          }
+        };
+        if (currentPath || isErasing) {
+          window.addEventListener('pointermove', handleDrawMove);
+          window.addEventListener('pointerup', handleDrawEnd);
+        }
+        return () => {
+          window.removeEventListener('pointermove', handleDrawMove);
+          window.removeEventListener('pointerup', handleDrawEnd);
+        };
+      }, [currentPath, isErasing, zoom, drawTool]);
+
+      const clearTable = () => { setBlocks([]); setPaths([]); setSelectedIds([]); };
+
+      const renderPath = (pathData, isPreview = false) => {
+        if (!pathData || !pathData.points || pathData.points.length === 0) return null;
+        const d = pathData.points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+        return (
+          <path d={d} fill="none" stroke={pathData.color || '#2563eb'}
+            strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
+            opacity={isPreview ? 0.6 : 1} />
+        );
+      };
+
+      const renderBlock = (block, isDragging = false, dragStyle = {}, isReadOnly = false) => {
+        const isVertical = block.isVertical;
+        const blockWidth = isVertical ? UNIT : (block.v * UNIT);
+        const blockHeight = isVertical ? (block.v * UNIT) : UNIT;
+        const isSelected = selectedIds.includes(block.id);
+        const disableInteraction = isReadOnly || isDrawingMode;
+
+        // Converter classes Tailwind para estilos inline para garantir compatibilidade
+        const colorMap = {
+          'bg-amber-200 text-amber-900': { bg: '#fde68a', color: '#78350f' },
+          'bg-red-500 text-white': { bg: '#ef4444', color: '#fff' },
+          'bg-green-400 text-black': { bg: '#4ade80', color: '#000' },
+          'bg-purple-500 text-white': { bg: '#a855f7', color: '#fff' },
+          'bg-yellow-400 text-black': { bg: '#facc15', color: '#000' },
+          'bg-green-700 text-white': { bg: '#15803d', color: '#fff' },
+          'bg-gray-800 text-white': { bg: '#1f2937', color: '#fff' },
+          'bg-amber-800 text-white': { bg: '#92400e', color: '#fff' },
+          'bg-blue-600 text-white': { bg: '#2563eb', color: '#fff' },
+          'bg-orange-500 text-white': { bg: '#f97316', color: '#fff' },
+        };
+
+        const colors = colorMap[block.c] || { bg: '#e5e7eb', color: '#000' };
+
+        const style = isDragging ? dragStyle : {
+          width: `${blockWidth}px`, height: `${blockHeight}px`,
+          left: `${block.col * UNIT}px`, top: `${block.row * UNIT}px`,
+          touchAction: disableInteraction ? 'auto' : 'none'
+        };
+
+        return (
+          <div
+            key={block.id}
+            onPointerDown={(!isDragging && !disableInteraction) ? (e) => handlePointerDown(e, { v: block.v, c: block.c }, block) : undefined}
+            style={{
+              ...style,
+              position: 'absolute',
+              backgroundColor: colors.bg,
+              color: colors.color,
+              borderRadius: '2px',
+              border: isSelected ? '2px solid #3b82f6' : (showXRay ? '1px solid rgba(0,0,0,0.2)' : '2px solid rgba(0,0,0,0.3)'),
+              boxShadow: isDragging ? '0 10px 25px rgba(0,0,0,0.3)' : (isSelected ? '0 0 0 3px #3b82f6' : '0 1px 3px rgba(0,0,0,0.2)'),
+              transform: isDragging ? 'scale(1.05)' : 'none',
+              opacity: isDragging ? 0.9 : 1,
+              zIndex: isDragging ? 50 : (isSelected ? 20 : 10),
+              cursor: disableInteraction ? 'default' : 'grab',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              userSelect: 'none',
+            }}
+          >
+            {showXRay && (
+              <div style={{
+                position: 'absolute', inset: 0,
+                display: 'flex', flexDirection: isVertical ? 'column' : 'row',
+                pointerEvents: 'none'
+              }}>
+                {Array.from({ length: block.v }).map((_, i) => (
+                  <div key={i} style={{
+                    flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    borderRight: (!isVertical && i < block.v - 1) ? '1px solid rgba(0,0,0,0.1)' : 'none',
+                    borderBottom: (isVertical && i < block.v - 1) ? '1px solid rgba(0,0,0,0.1)' : 'none',
+                  }}>
+                    <span style={{ fontSize: '12px', fontWeight: 'bold', opacity: 0.5 }}>{showNumbers ? 1 : ''}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {showNumbers && !showXRay && (
+              <span style={{ fontWeight: 'bold', fontSize: '14px', textShadow: '0 1px 2px rgba(0,0,0,0.3)', zIndex: 10, pointerEvents: 'none' }}>{block.v}</span>
+            )}
+          </div>
+        );
+      };
+
+      const getGridCursor = () => isDrawingMode ? 'crosshair' : 'default';
+
+      // --- LOGIN ---
+      if (appMode === 'login') {
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', width: '100%', backgroundColor: '#e2e8f0' }}>
+            <div className="animate-in zoom-in" style={{ backgroundColor: '#fff', padding: '32px', borderRadius: '16px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)', maxWidth: '400px', width: '100%', margin: '0 16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '24px' }}>
+                <div style={{ width: '64px', height: '64px', borderRadius: '16px', backgroundColor: '#f97316', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 'bold', fontSize: '32px', boxShadow: '0 4px 12px rgba(249,115,22,0.4)' }}>C</div>
+              </div>
+              <h1 style={{ fontSize: '24px', fontWeight: 'bold', textAlign: 'center', color: '#1e293b', marginBottom: '4px' }}>Cuisenaire Digital</h1>
+              <p style={{ textAlign: 'center', color: '#64748b', fontSize: '14px', marginBottom: '32px' }}>Plataforma Digital Cuisenaire em Nuvem</p>
+
+              <div style={{ backgroundColor: '#f8fafc', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
+                <label style={{ display: 'block', fontSize: '14px', fontWeight: 'bold', color: '#374151', marginBottom: '8px' }}>Acesso do Aluno</label>
+                <input
+                  type="text"
+                  placeholder="Digite seu nome (Ex: João Silva)"
+                  style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #cbd5e1', outline: 'none', marginBottom: '12px', fontSize: '14px', color: '#374151', boxSizing: 'border-box' }}
+                  value={nameInput}
+                  onChange={e => setNameInput(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && handleLogin('student')}
+                />
+                <button
+                  onClick={() => handleLogin('student')}
+                  disabled={!nameInput.trim()}
+                  style={{ width: '100%', backgroundColor: nameInput.trim() ? '#f97316' : '#cbd5e1', color: '#fff', fontWeight: 'bold', padding: '12px', borderRadius: '8px', border: 'none', cursor: nameInput.trim() ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '14px' }}
+                >
+                  <UserIcon size={18} /> Entrar na Minha Mesa
+                </button>
+              </div>
+
+              <div style={{ position: 'relative', marginBottom: '20px', display: 'flex', alignItems: 'center' }}>
+                <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }}></div>
+                <span style={{ padding: '0 12px', backgroundColor: '#fff', color: '#94a3b8', fontSize: '12px', fontWeight: 'bold' }}>OU</span>
+                <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }}></div>
+              </div>
+
+              {!showTeacherPassword ? (
+                <button
+                  onClick={() => setShowTeacherPassword(true)}
+                  style={{ width: '100%', backgroundColor: '#4f46e5', color: '#fff', fontWeight: 'bold', padding: '12px', borderRadius: '8px', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '14px' }}
+                >
+                  <UsersIcon size={18} /> Acesso do Professor
+                </button>
+              ) : (
+                <div className="animate-in slide-in-from-bottom-4" style={{ backgroundColor: '#eef2ff', padding: '20px', borderRadius: '12px', border: '1px solid #c7d2fe' }}>
+                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 'bold', color: '#3730a3', marginBottom: '8px' }}>Palavra-passe do Professor</label>
+                  <input
+                    type="password"
+                    placeholder="Digite a palavra-passe"
+                    style={{ width: '100%', padding: '12px', borderRadius: '8px', border: `1px solid ${loginError ? '#ef4444' : '#a5b4fc'}`, outline: 'none', marginBottom: '4px', fontSize: '14px', color: '#374151', boxSizing: 'border-box', backgroundColor: '#fff' }}
+                    value={teacherPasswordInput}
+                    onChange={e => { setTeacherPasswordInput(e.target.value); setLoginError(''); }}
+                    onKeyDown={e => e.key === 'Enter' && handleTeacherSubmit()}
+                  />
+                  {loginError && <p style={{ color: '#ef4444', fontSize: '12px', fontWeight: 'bold', marginBottom: '12px' }}>{loginError}</p>}
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+                    <button onClick={() => { setShowTeacherPassword(false); setTeacherPasswordInput(''); setLoginError(''); }} style={{ flex: 1, backgroundColor: '#fff', border: '1px solid #c7d2fe', color: '#4f46e5', fontWeight: 'bold', padding: '10px', borderRadius: '8px', cursor: 'pointer', fontSize: '14px' }}>Voltar</button>
+                    <button onClick={handleTeacherSubmit} disabled={!teacherPasswordInput} style={{ flex: 2, backgroundColor: teacherPasswordInput ? '#4f46e5' : '#a5b4fc', color: '#fff', fontWeight: 'bold', padding: '10px', borderRadius: '8px', border: 'none', cursor: teacherPasswordInput ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '14px' }}>
+                      <UsersIcon size={18} /> Entrar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      // --- INTERFACE PRINCIPAL ---
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100%', backgroundColor: '#f8fafc', fontFamily: 'sans-serif', overflow: 'hidden', userSelect: 'none' }}>
+          {/* HEADER */}
+          <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', backgroundColor: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', zIndex: 30, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#f97316', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 'bold', fontSize: '18px' }}>C</div>
+              <h1 style={{ fontSize: '18px', fontWeight: 'bold', color: '#1e293b', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                Cuisenaire Digital
+                {appMode === 'teacher' && <span style={{ color: '#4f46e5', fontWeight: 'normal', fontSize: '14px', borderLeft: '2px solid #e2e8f0', paddingLeft: '8px' }}>Portal do Professor</span>}
+              </h1>
+            </div>
+
+            {appMode === 'student' && studentName && (
+              <div style={{ backgroundColor: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', padding: '6px 16px', borderRadius: '999px', fontSize: '13px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <UserIcon size={14} /> {studentName}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              {/* Zoom */}
+              <div style={{ display: 'flex', alignItems: 'center', backgroundColor: '#f1f5f9', borderRadius: '8px', padding: '4px', marginRight: '4px', gap: '2px' }}>
+                <button onClick={() => changeZoomCenter(-0.1)} style={{ padding: '6px 8px', color: '#475569', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', borderRadius: '6px', display: 'flex', alignItems: 'center' }}><ZoomOutIcon size={16} /></button>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b', width: '40px', textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
+                <button onClick={() => changeZoomCenter(0.1)} style={{ padding: '6px 8px', color: '#475569', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', borderRadius: '6px', display: 'flex', alignItems: 'center' }}><ZoomInIcon size={16} /></button>
+                <div style={{ width: '1px', height: '20px', backgroundColor: '#cbd5e1', margin: '0 2px' }}></div>
+                <button onClick={zoomToFit} title="Enquadrar tudo" style={{ padding: '6px 8px', color: '#4f46e5', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', borderRadius: '6px', display: 'flex', alignItems: 'center' }}><MaximizeIcon size={16} /></button>
+              </div>
+
+              {/* Botão Desenhar */}
+              {appMode === 'student' && (
+                <>
+                  <button
+                    onClick={() => { setIsDrawingMode(!isDrawingMode); setSelectedIds([]); }}
+                    style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', fontWeight: 500, cursor: 'pointer', border: isDrawingMode ? '1px solid #93c5fd' : '1px solid #e2e8f0', backgroundColor: isDrawingMode ? '#dbeafe' : '#fff', color: isDrawingMode ? '#1d4ed8' : '#475569', fontSize: '13px' }}
+                  >
+                    <PenIcon size={18} /> <span>Desenhar</span>
+                  </button>
+                  <div style={{ width: '1px', height: '20px', backgroundColor: '#e2e8f0', margin: '0 2px' }}></div>
+                </>
+              )}
+
+              <button onClick={() => setShowNumbers(!showNumbers)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', fontWeight: 500, cursor: 'pointer', border: 'none', backgroundColor: showNumbers ? '#e2e8f0' : '#f1f5f9', color: showNumbers ? '#1e293b' : '#475569', fontSize: '13px' }}>
+                <HashIcon size={18} /> <span>Números</span>
+              </button>
+
+              <button onClick={() => setShowXRay(!showXRay)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', fontWeight: 500, cursor: 'pointer', border: 'none', backgroundColor: showXRay ? '#e0e7ff' : '#f1f5f9', color: showXRay ? '#4338ca' : '#475569', fontSize: '13px' }}>
+                {showXRay ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />} <span>Raio-X</span>
+              </button>
+
+              {appMode === 'student' && (
+                <button onClick={clearTable} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', backgroundColor: '#fff1f2', color: '#dc2626', fontWeight: 500, cursor: 'pointer', border: 'none', fontSize: '13px', marginLeft: '4px' }}>
+                  <RotateCcwIcon size={18} /> <span>Limpar</span>
+                </button>
+              )}
+
+              <div style={{ width: '1px', height: '32px', backgroundColor: '#e2e8f0', margin: '0 2px' }}></div>
+
+              <button onClick={handleLogout} title="Sair" style={{ padding: '8px', color: '#64748b', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', borderRadius: '8px', display: 'flex', alignItems: 'center' }}>
+                <LogOutIcon size={20} />
+              </button>
+            </div>
+          </header>
+
+          <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
+            {/* SIDEBAR PROFESSOR */}
+            {appMode === 'teacher' && (
+              <aside style={{ width: '280px', backgroundColor: '#fff', borderRight: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', height: '100%', boxShadow: '2px 0 8px rgba(0,0,0,0.05)', zIndex: 20, flexShrink: 0 }}>
+                <div style={{ padding: '16px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#eef2ff' }}>
+                  <h2 style={{ fontWeight: 'bold', color: '#3730a3', display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 6px 0', fontSize: '15px' }}>
+                    <UsersIcon size={18} /> Alunos Conectados
+                  </h2>
+                  <p style={{ fontSize: '12px', color: '#6366f1', margin: 0 }}>Selecione para ver a mesa ao vivo.</p>
+                </div>
+                <div style={{ flex: 1, overflowY: 'auto', padding: '8px', backgroundColor: '#f8fafc' }}>
+                  {studentsData.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '24px 16px', color: '#94a3b8', fontSize: '14px' }}>Aguardando alunos entrarem...</div>
+                  ) : (
+                    studentsData.map(student => (
+                      <button
+                        key={student.id}
+                        onClick={() => setSelectedStudentId(student.id)}
+                        style={{ width: '100%', textAlign: 'left', padding: '12px', borderRadius: '10px', border: selectedStudentId === student.id ? '1px solid #a5b4fc' : '1px solid transparent', backgroundColor: selectedStudentId === student.id ? '#e0e7ff' : '#fff', cursor: 'pointer', marginBottom: '4px', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontWeight: 'bold', fontSize: '14px', color: selectedStudentId === student.id ? '#3730a3' : '#374151' }}>{student.name}</span>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
+                            <span style={{ fontSize: '11px', fontWeight: 'bold', backgroundColor: '#e2e8f0', color: '#475569', padding: '2px 8px', borderRadius: '999px' }}>{student.blocks?.length || 0} peças</span>
+                            {(student.paths?.length > 0) && <span style={{ fontSize: '11px', fontWeight: 'bold', backgroundColor: '#dbeafe', color: '#1d4ed8', padding: '2px 8px', borderRadius: '999px', border: '1px solid #bfdbfe' }}>desenhou</span>}
+                          </div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </aside>
+            )}
+
+            {/* ÁREA PRINCIPAL */}
+            <main ref={mainRef} style={{ flex: 1, backgroundColor: '#cbd5e1', overflow: 'auto', position: 'relative', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.1)' }}>
+              {appMode === 'teacher' && !selectedStudentId && studentsData.length > 0 && (
+                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10, pointerEvents: 'none' }}>
+                  <div style={{ backgroundColor: 'rgba(255,255,255,0.9)', backdropFilter: 'blur(4px)', padding: '16px 24px', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0', color: '#475569', fontWeight: 500 }}>
+                    Selecione um aluno na lista à esquerda para visualizar sua mesa.
+                  </div>
+                </div>
+              )}
+
+              <div style={{ width: `${(GRID_COLS * UNIT) * zoom + 64}px`, height: `${(GRID_ROWS * UNIT) * zoom + 64}px`, position: 'relative' }}>
+                <div
+                  ref={gridRef}
+                  onPointerDown={handleGridPointerDown}
+                  style={{
+                    position: 'absolute', left: '32px', top: '32px',
+                    width: `${GRID_COLS * UNIT}px`, height: `${GRID_ROWS * UNIT}px`,
+                    backgroundColor: '#fff',
+                    backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)',
+                    backgroundSize: `${UNIT}px ${UNIT}px`,
+                    transform: `scale(${zoom})`,
+                    transformOrigin: 'top left',
+                    borderRadius: '8px',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                    cursor: getGridCursor(),
+                    touchAction: isDrawingMode ? 'none' : 'auto'
+                  }}
+                >
+                  {activeBlocks.map(b => renderBlock(b, false, {}, appMode === 'teacher'))}
+
+                  {activeDrag && activeDrag.items && activeDrag.items.map(item => renderBlock(
+                    { id: `${item.id}_drag`, v: item.v, c: item.c, isVertical: item.isVertical, col: 0, row: 0 },
+                    true,
+                    { position: 'absolute', width: `${item.isVertical ? UNIT : (item.v * UNIT)}px`, height: `${item.isVertical ? (item.v * UNIT) : UNIT}px`, left: `${item.currentX}px`, top: `${item.currentY}px`, pointerEvents: 'none' },
+                    false
+                  ))}
+
+                  <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
+                    {activePaths.map(p => <g key={p.id}>{renderPath(p)}</g>)}
+                    {currentPath && renderPath(currentPath, true)}
+                  </svg>
+
+                  {selectionBox && (
+                    <div style={{
+                      position: 'absolute',
+                      border: '2px solid #3b82f6',
+                      backgroundColor: 'rgba(59,130,246,0.15)',
+                      zIndex: 40,
+                      pointerEvents: 'none',
+                      left: Math.min(selectionBox.startX, selectionBox.currentX),
+                      top: Math.min(selectionBox.startY, selectionBox.currentY),
+                      width: Math.abs(selectionBox.currentX - selectionBox.startX),
+                      height: Math.abs(selectionBox.currentY - selectionBox.startY),
+                    }} />
+                  )}
+                </div>
+              </div>
+
+              {activeDrag && isOverBox && (
+                <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, height: '120px', backgroundColor: 'rgba(239,68,68,0.1)', borderTop: '4px solid #ef4444', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)', pointerEvents: 'none' }}>
+                  <span style={{ backgroundColor: '#ef4444', color: '#fff', padding: '8px 16px', borderRadius: '999px', fontWeight: 'bold', boxShadow: '0 4px 12px rgba(239,68,68,0.4)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <RotateCcwIcon size={18} /> Devolver {activeDrag.items && activeDrag.items.length > 1 ? 'Grupo' : ''}
+                  </span>
+                </div>
+              )}
+            </main>
+          </div>
+
+          {/* FOOTER - CAIXAS */}
+          {appMode === 'student' && !isDrawingMode && (
+            <footer ref={footerRef} style={{ backgroundColor: 'rgba(251,243,219,0.5)', borderTop: '1px solid #fde68a', padding: '10px 16px', boxShadow: '0 -4px 10px rgba(0,0,0,0.05)', zIndex: 30, flexShrink: 0 }}>
+              <div style={{ fontSize: '11px', fontWeight: 'bold', color: 'rgba(120,80,10,0.6)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <PackageIcon size={14} /> Caixas (Arraste | Clique p/ girar | Arraste na mesa p/ selecionar várias)
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-start', gap: '10px', alignItems: 'flex-end', overflowX: 'auto', paddingBottom: '6px' }}>
+                {RODS.map(rod => {
+                  const colorMap = {
+                    'bg-amber-200 text-amber-900': '#fde68a',
+                    'bg-red-500 text-white': '#ef4444',
+                    'bg-green-400 text-black': '#4ade80',
+                    'bg-purple-500 text-white': '#a855f7',
+                    'bg-yellow-400 text-black': '#facc15',
+                    'bg-green-700 text-white': '#15803d',
+                    'bg-gray-800 text-white': '#1f2937',
+                    'bg-amber-800 text-white': '#92400e',
+                    'bg-blue-600 text-white': '#2563eb',
+                    'bg-orange-500 text-white': '#f97316',
+                  };
+                  const textColorMap = {
+                    'bg-amber-200 text-amber-900': '#78350f',
+                    'bg-green-400 text-black': '#000',
+                    'bg-yellow-400 text-black': '#000',
+                  };
+                  const bg = colorMap[rod.c] || '#e5e7eb';
+                  const textColor = textColorMap[rod.c] || '#fff';
+                  return (
+                    <div
+                      key={rod.v}
+                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'grab', flexShrink: 0, touchAction: 'none' }}
+                      onPointerDown={(e) => handlePointerDown(e, rod)}
+                    >
+                      <div style={{ backgroundColor: '#fff', border: '2px solid #fde68a', borderRadius: '8px', padding: '8px', width: '52px', height: '128px', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', boxShadow: 'inset 0 4px 6px rgba(0,0,0,0.05)', position: 'relative', overflow: 'hidden' }}>
+                        <div
+                          style={{ borderRadius: '2px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: bg, color: textColor, width: '20px', height: `${rod.v * 9}px`, border: '2px solid rgba(0,0,0,0.3)', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'transform 0.15s ease' }}
+                        >
+                          {showNumbers && <span style={{ fontWeight: 'bold', fontSize: '10px' }}>{rod.v}</span>}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </footer>
+          )}
+
+          {/* FOOTER - FERRAMENTAS DE DESENHO */}
+          {appMode === 'student' && isDrawingMode && (
+            <footer className="animate-in slide-in-from-bottom-4" style={{ backgroundColor: '#eff6ff', borderTop: '1px solid #bfdbfe', padding: '10px 16px', boxShadow: '0 -4px 10px rgba(0,0,0,0.05)', zIndex: 30, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}>
+              <div style={{ display: 'flex', gap: '16px', alignItems: 'center', backgroundColor: '#fff', padding: '10px 16px', borderRadius: '16px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', border: '1px solid #dbeafe', overflowX: 'auto', maxWidth: '100%' }}>
+                <button
+                  onClick={() => setDrawTool('eraser')}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '8px', borderRadius: '12px', border: 'none', cursor: 'pointer', backgroundColor: drawTool === 'eraser' ? '#fee2e2' : 'transparent', color: drawTool === 'eraser' ? '#dc2626' : '#64748b', minWidth: '60px' }}
+                >
+                  <EraserIcon size={24} />
+                  <span style={{ fontSize: '11px', fontWeight: 'bold' }}>Borracha</span>
+                </button>
+                <div style={{ width: '1px', height: '40px', backgroundColor: '#e2e8f0', flexShrink: 0 }}></div>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  {DRAW_COLORS.map(color => (
+                    <button
+                      key={color.name}
+                      onClick={() => { setDrawTool('pen'); setActiveColor(color.hex); }}
+                      title={color.name}
+                      style={{ width: '38px', height: '38px', borderRadius: '50%', backgroundColor: color.hex, border: (drawTool === 'pen' && activeColor === color.hex) ? '4px solid #fff' : '4px solid transparent', boxShadow: (drawTool === 'pen' && activeColor === color.hex) ? '0 0 0 2px #3b82f6' : '0 1px 3px rgba(0,0,0,0.2)', cursor: 'pointer', transition: 'transform 0.1s', transform: (drawTool === 'pen' && activeColor === color.hex) ? 'scale(1.15)' : 'scale(1)', flexShrink: 0 }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div style={{ color: '#3b82f6', fontWeight: 500, fontSize: '12px', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <PenIcon size={12} /> Selecione uma cor e desenhe livremente na malha.
+              </div>
+            </footer>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<CuisenaireApp />);
+  </script>
+</body>
+</html>
